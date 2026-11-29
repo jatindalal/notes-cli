@@ -1,3 +1,4 @@
 main
 *.sqlite
-frontend/deps/target
+frontend/target
+**build**
