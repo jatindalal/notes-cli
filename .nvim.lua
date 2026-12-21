@@ -1,3 +1,7 @@
+vim.keymap.set("n", "<leader>br", function()
+    vim.cmd.split()
+    vim.cmd.terminal("./build/notes --list")
+end)
 vim.keymap.set("n", "<leader>bb", function()
     vim.cmd.split()
     vim.cmd.terminal("cd frontend && DYLD_LIBRARY_PATH=../build cargo run")

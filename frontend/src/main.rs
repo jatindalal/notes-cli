@@ -10,6 +10,7 @@ fn main() -> Result<eframe::Result, &'static str>
 {
     let notes_db = Notes::open("../db.sqlite")?;
     let notes = notes_db.list()?;
+    let first_note_text = notes[0].text.as_deref().unwrap_or("").to_string().clone();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default(),
         ..Default::default()
@@ -20,7 +21,9 @@ fn main() -> Result<eframe::Result, &'static str>
         Box::new(|cc| {
             let notes_app = NotesApp {
                 notes_db: notes_db,
-                notes: notes
+                notes: notes,
+                selected_note_id: 0,
+                selected_note_text: first_note_text,
             };
             Ok(Box::new(notes_app))
         })
@@ -31,20 +34,40 @@ fn main() -> Result<eframe::Result, &'static str>
 struct NotesApp {
     notes_db: Notes,
     notes: Vec<Note>,
+    selected_note_id: usize,
+    selected_note_text: String,
 }
 
 impl eframe::App for NotesApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        egui::CentralPanel::default().show(ui, |ui| {
-            ui.heading("Notes App");
-
-            for note in &self.notes {
-                let mut text = String::from("");
-                for i in 0..note.values.len() {
-                    text.push_str(&format!("{} {}\n", note.names[i], note.values[i]));
+        egui::Panel::left("note_list").show(ui, |ui| {
+            let num_notes = self.notes.len();
+            for i in 0..num_notes {
+                if ui.button(format!("{}", i)).clicked() {
+                    self.selected_note_id = i;
+                    self.selected_note_text = self.notes[self.selected_note_id].text.as_deref().unwrap_or("").to_string();
                 }
-                ui.label(text);
             }
         });
+        egui::CentralPanel::default().show(ui, |ui| {
+            ui.heading("Selected Note");
+
+            ui.add(
+                egui::TextEdit::multiline(&mut self.selected_note_text),
+            );
+        });
+
+        ui.separator();
+
+        ui.vertical_centered(|ui| {
+            ui.label("This will be the bottom text");
+        });
+    }
+
+}
+
+impl NotesApp {
+    fn main_grid_contents(&mut self, ui: &mut egui::Ui) {
+        
     }
 }

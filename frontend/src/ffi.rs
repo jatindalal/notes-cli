@@ -9,71 +9,70 @@ unsafe extern "C" {
     fn delete_note(db_handle: *mut c_void, note_id: c_int) -> bool;
     fn validate_schema(db_handle: *mut c_void) -> bool;
 
-    fn free_result(result: *mut c_void);
+    fn free_notes(result: *mut *mut c_void);
 }
 
 #[derive(Debug)]
 pub struct Note {
-    pub values: Vec<String>,
-    pub names: Vec<String>,
+    pub id: i32,
+    pub text: Option<String>,
+    pub day: String,
 }
 
 #[repr(C)]
-struct QueryRowRaw {
-    col_values: *const *const c_char,
-    col_names: *const *const c_char,
-    num_cols: usize,
+struct NoteRaw {
+    id: i32,
+    text: *const c_char,
+    day: *const c_char,
 }
 
 #[repr(C)]
-struct QueryResultRaw {
-    rows: *const *const QueryRowRaw,
-    num_rows: usize,
+struct NotesRaw {
+    container: *const *const NoteRaw,
+    size: usize,
     capacity: usize,
 }
 
-struct QueryResultGuard {
+struct RawNotesGuard {
     handle: *mut c_void,
 }
 
-impl QueryResultGuard {
-    fn create_result(handle: *mut c_void) -> Result<QueryResultGuard, &'static str> {
+impl RawNotesGuard {
+    fn create_result(handle: *mut c_void) -> Result<RawNotesGuard, &'static str> {
         if handle.is_null() {
             return Err("Can't get results if they are null");
         }
-        Ok(QueryResultGuard { handle: handle })
+        Ok(RawNotesGuard { handle: handle })
     }
     fn get(&self) -> Vec<Note> {
         let mut notes: Vec<Note> = Vec::new();
-        let query_result = self.handle as *mut QueryResultRaw;
-        let num_rows = unsafe { (*query_result).num_rows };
-        if num_rows == 0 {
+        let notes_raw = self.handle as *mut NotesRaw;
+        let size = unsafe { (*notes_raw).size };
+        if size == 0 {
             return notes;
         }
 
-        let rows = unsafe { std::slice::from_raw_parts((*query_result).rows, num_rows) };
-        for row in rows {
-            let num_cols = unsafe{ (*(*row)).num_cols };
-            let col_names = unsafe { std::slice::from_raw_parts((*(*row)).col_names, num_cols) };
-            let col_values = unsafe { std::slice::from_raw_parts((*(*row)).col_values, num_cols) };
-            
-            let mut note = Note { values: Vec::new(), names: Vec::new() };
-            for i in 0..num_cols {
-                let name = unsafe { CStr::from_ptr(col_names[i]) }.to_string_lossy().into_owned();
-                let value = unsafe { CStr::from_ptr(col_values[i]) }.to_string_lossy().into_owned();
-                note.values.push(value);
-                note.names.push(name);
+        let container = unsafe { std::slice::from_raw_parts((*notes_raw).container, size) };
+        for raw_note in container {
+            let mut text = None;
+            let text_ptr = unsafe { (*(*raw_note)).text };
+            if !text_ptr.is_null() {
+                text = Some(unsafe { CStr::from_ptr(text_ptr) }.to_string_lossy().into_owned());
             }
+            let day = unsafe { CStr::from_ptr((*(*raw_note)).day) }.to_string_lossy().into_owned();
+            let id = unsafe { (*(*raw_note)).id };
+
+            let note = Note { id: id, text: text, day: day };
             notes.push(note);
         }
         notes
     }
 }
 
-impl Drop for QueryResultGuard {
+impl Drop for RawNotesGuard {
     fn drop(&mut self) {
         unsafe {
-            free_result(self.handle);
+            free_notes(&mut self.handle as *mut *mut c_void);
         }
     }
 }
@@ -84,7 +83,9 @@ pub struct Notes {
 
 impl Notes {
     pub fn open(db_path: &str) -> Result<Notes, &'static str>  {
-        let path = CString::new(db_path).expect("This shouldn't be called!");
+        let path = CString::new(db_path).map_err(|_| {
+            "Invalid DB Path"
+        })?;
         unsafe {
             let db_handle = open_notes(path.as_ptr());
             if db_handle.is_null() {
@@ -99,15 +100,16 @@ impl Notes {
     }
 
     pub fn add(&self, note_text_view: &str) -> bool {
-        let note_text = CString::new(note_text_view).expect("Shouldn't need this");
+        let note_text = CString::new(note_text_view)
+                            .expect("null byte here can only come from user input which isn't possible");
         unsafe {
             add_note(self.db_handle, note_text.as_ptr())
         }
     }
 
     pub fn list(&self) -> Result<Vec<Note>, &'static str> {
-        let query_result_handle = unsafe { list_notes(self.db_handle) };
-        let query_result = QueryResultGuard::create_result(query_result_handle)?;
+        let raw_notes_handle = unsafe { list_notes(self.db_handle) };
+        let query_result = RawNotesGuard::create_result(raw_notes_handle)?;
         Ok(query_result.get())
     }
 

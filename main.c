@@ -4,7 +4,6 @@
 #include <getopt.h>
 #include <string.h>
 
-#include "query.h"
 #include "notes.h"
 
 static void usage(const char *program)
@@ -72,16 +71,16 @@ int main(int argc, char **argv)
         delete_note(db_handle, note_id);
     }
     if (list != 0) {
-        query_result *result = list_notes(db_handle);
-        for (int i = 0; i < result->num_rows; ++i) {
-            for (int j = 0; j < result->rows[i]->num_cols; ++j) {
-                printf("%s: %s, ",
-                    result->rows[i]->col_names[j],
-                    result->rows[i]->col_values[j]);
-            }
-            printf("\n");
+        notes_t *notes = list_notes(db_handle);
+        if (notes == NULL) {
+            perror("Error listing notes\n");
+            return 1;
         }
-        free_result(result);
+        for (int i = 0; i < notes->size; ++i) {
+            note_t *note = notes->container[i];
+            printf("%d %s %s\n", note->id, note->text, note->day);
+        }
+        free_notes(&notes);
     }
     return 0;
 }
