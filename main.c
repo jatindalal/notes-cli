@@ -15,6 +15,7 @@ int main(int argc, char **argv)
 {
     const char *db_path = "./db.sqlite";
     const char *add_text = NULL;
+    const char *title_text = NULL;
     int list = 0;
     long long note_id = -1;
     char *end_ptr;
@@ -22,12 +23,13 @@ int main(int argc, char **argv)
         { "db", required_argument, NULL, 'i'},
         { "list", no_argument, NULL, 'l'},
         { "add", required_argument, NULL, 'a'},
+        { "title", required_argument, NULL, 't'},
         { "delete", required_argument, NULL, 'd'},
         { "help", no_argument, NULL, 'h'},
         { NULL, 0, NULL, 0}
     };
     int option;
-    while ((option = getopt_long(argc, argv, "i:la:d:h", options, NULL)) != -1) {
+    while ((option = getopt_long(argc, argv, "i:la:t:d:h", options, NULL)) != -1) {
         switch (option) {
             case 'i':
                 db_path = optarg;
@@ -37,6 +39,9 @@ int main(int argc, char **argv)
                 break;
             case 'a':
                 add_text = optarg;
+                break;
+            case 't':
+                title_text = optarg;
                 break;
             case 'd':
                 note_id = strtoll(optarg, &end_ptr, 10);
@@ -65,7 +70,14 @@ int main(int argc, char **argv)
     }
 
     if (add_text != NULL) {
-        add_note(db_handle, add_text);
+        if (title_text != NULL) {
+            add_note(db_handle, title_text, add_text);
+        } else {
+            add_note(db_handle, "<No Title>", add_text);
+        }
+    } else if (title_text != NULL) {
+        perror("Note text is required to add a note\n");
+        return 1;
     }
     if (note_id != -1) {
         delete_note(db_handle, note_id);
@@ -78,7 +90,7 @@ int main(int argc, char **argv)
         }
         for (int i = 0; i < notes->size; ++i) {
             note_t *note = notes->container[i];
-            printf("%d %s %s\n", note->id, note->text, note->day);
+            printf("%d %s %s %s\n", note->id, note->title, note->text, note->day);
         }
         free_notes(&notes);
     }

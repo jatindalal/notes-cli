@@ -4,7 +4,7 @@ use std::vec::Vec;
 unsafe extern "C" {
     fn open_notes(db_path: *const c_char) -> *mut c_void;
     fn close_notes(db_handle: *mut c_void) -> bool;
-    fn add_note(db_handle: *mut c_void, note_text: *const c_char) -> bool;
+    fn add_note(db_handle: *mut c_void, note_title: *const c_char, note_text: *const c_char) -> bool;
     fn list_notes(db_handle: *mut c_void) -> *mut c_void;
     fn delete_note(db_handle: *mut c_void, note_id: c_int) -> bool;
     fn validate_schema(db_handle: *mut c_void) -> bool;
@@ -15,6 +15,7 @@ unsafe extern "C" {
 #[derive(Debug)]
 pub struct Note {
     pub id: i32,
+    pub title: String,
     pub text: Option<String>,
     pub day: String,
 }
@@ -22,6 +23,7 @@ pub struct Note {
 #[repr(C)]
 struct NoteRaw {
     id: i32,
+    title: *const c_char,
     text: *const c_char,
     day: *const c_char,
 }
@@ -60,9 +62,10 @@ impl RawNotesGuard {
                 text = Some(unsafe { CStr::from_ptr(text_ptr) }.to_string_lossy().into_owned());
             }
             let day = unsafe { CStr::from_ptr((*(*raw_note)).day) }.to_string_lossy().into_owned();
+            let title = unsafe { CStr::from_ptr((*(*raw_note)).title) }.to_string_lossy().into_owned();
             let id = unsafe { (*(*raw_note)).id };
 
-            let note = Note { id: id, text: text, day: day };
+            let note = Note { id: id, title: title, text: text, day: day };
             notes.push(note);
         }
         notes
@@ -99,11 +102,13 @@ impl Notes {
         }
     }
 
-    pub fn add(&self, note_text_view: &str) -> bool {
+    pub fn add(&self, note_title_view: &str, note_text_view: &str) -> bool {
+        let note_title = CString::new(note_title_view)
+                            .expect("null byte here can only come from user input which isn't possible");
         let note_text = CString::new(note_text_view)
                             .expect("null byte here can only come from user input which isn't possible");
         unsafe {
-            add_note(self.db_handle, note_text.as_ptr())
+            add_note(self.db_handle, note_title.as_ptr(), note_text.as_ptr())
         }
     }
 

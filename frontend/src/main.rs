@@ -9,8 +9,6 @@ use eframe::egui;
 fn main() -> Result<eframe::Result, &'static str>
 {
     let notes_db = Notes::open("../db.sqlite")?;
-    let notes = notes_db.list()?;
-    let first_note_text = notes[0].text.as_deref().unwrap_or("").to_string().clone();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default(),
         ..Default::default()
@@ -19,12 +17,7 @@ fn main() -> Result<eframe::Result, &'static str>
         "Notes",
         options,
         Box::new(|cc| {
-            let notes_app = NotesApp {
-                notes_db: notes_db,
-                notes: notes,
-                selected_note_id: 0,
-                selected_note_text: first_note_text,
-            };
+            let notes_app = NotesApp::new_notes(notes_db)?;
             Ok(Box::new(notes_app))
         })
     );
@@ -36,6 +29,7 @@ struct NotesApp {
     notes: Vec<Note>,
     selected_note_id: usize,
     selected_note_text: String,
+    selected_note_title: String,
 }
 
 impl eframe::App for NotesApp {
@@ -43,14 +37,17 @@ impl eframe::App for NotesApp {
         egui::Panel::left("note_list").show(ui, |ui| {
             let num_notes = self.notes.len();
             for i in 0..num_notes {
-                if ui.button(format!("{}", i)).clicked() {
+                if ui.button(self.notes[i].title.clone()).clicked() {
                     self.selected_note_id = i;
                     self.selected_note_text = self.notes[self.selected_note_id].text.as_deref().unwrap_or("").to_string();
+                    self.selected_note_title = self.notes[self.selected_note_id].title.clone();
                 }
             }
         });
         egui::CentralPanel::default().show(ui, |ui| {
-            ui.heading("Selected Note");
+            ui.add(
+                egui::TextEdit::singleline(&mut self.selected_note_title),
+            );
 
             ui.add(
                 egui::TextEdit::multiline(&mut self.selected_note_text),
@@ -67,7 +64,22 @@ impl eframe::App for NotesApp {
 }
 
 impl NotesApp {
-    fn main_grid_contents(&mut self, ui: &mut egui::Ui) {
-        
+    fn new_notes(notes_db: Notes) -> Result<NotesApp, &'static str> {
+        let notes = notes_db.list()?;
+        let selected_note_id = 0;
+        let mut selected_note_text = String::from("");
+        let mut selected_note_title = String::from("");
+        if notes.len() > 0 {
+            selected_note_text = notes[selected_note_id].text.as_deref().unwrap_or("").to_string();
+            selected_note_title = notes[selected_note_id].title.clone();
+        }
+        Ok( NotesApp {
+            notes_db: notes_db,
+            notes: notes,
+            selected_note_id: selected_note_id,
+            selected_note_text: selected_note_text,
+            selected_note_title: selected_note_title,
+        })
     }
+
 }

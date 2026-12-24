@@ -32,11 +32,15 @@ int _query_callback(void *data,
         n->id = -1;
         n->text = NULL;
         n->day = NULL;
+        n->title = NULL;
 		for (int i = 0; i < num_cols; ++i) {
 			// indexing using a signed integer is bad
 			if (strcmp(col_names[i], "id") == 0) {
 				// assumes that there's no error while conversion
 				n->id = strtol(col_values[i], NULL, 10);
+			} else if (strcmp(col_names[i], "title") == 0) { // text values can be null
+                n->title = (char *)malloc(sizeof(char) * (strlen(col_values[i]) + 1));
+				strcpy(n->title, col_values[i]);
 			} else if (strcmp(col_names[i], "text") == 0 && col_values[i] != NULL) { // text values can be null
                 n->text = (char *)malloc(sizeof(char) * (strlen(col_values[i]) + 1));
 				strcpy(n->text, col_values[i]);
@@ -72,14 +76,18 @@ bool validate_schema(sqlite3 *db_handle)
 		== SQLITE_OK;
 }
 
-bool add_note(sqlite3 *db_handle, const char *note_text)
+bool add_note(sqlite3 *db_handle, const char *note_title, const char *note_text)
 {
 	sqlite3_stmt *stmt = NULL;
-	if (sqlite3_prepare_v2(db_handle, "INSERT INTO note (text) VALUES(?)", -1, &stmt, NULL) != SQLITE_OK) {
+	if (sqlite3_prepare_v2(db_handle, "INSERT INTO note (title, text) VALUES(?, ?)", -1, &stmt, NULL) != SQLITE_OK) {
 		sqlite3_finalize(stmt);
 		return false;
 	}
-	if (sqlite3_bind_text(stmt, 1, note_text, -1, SQLITE_STATIC) != SQLITE_OK) {
+	if (sqlite3_bind_text(stmt, 1, note_title, -1, SQLITE_STATIC) != SQLITE_OK) {
+		sqlite3_finalize(stmt);
+		return false;
+	}
+	if (sqlite3_bind_text(stmt, 2, note_text, -1, SQLITE_STATIC) != SQLITE_OK) {
 		sqlite3_finalize(stmt);
 		return false;
 	}
@@ -105,6 +113,7 @@ bool delete_note(sqlite3 *db_handle, int note_id)
 void free_note(note_t **n)
 {
     free((*n)->text);
+    free((*n)->title);
     free((*n)->day);
     free((*n));
     *n = NULL;
@@ -123,7 +132,7 @@ void free_notes(notes_t **notes_address)
 
 notes_t *list_notes(sqlite3 *db_handle)
 {
-	const char *list_query = "SELECT id, text, day FROM note;";
+	const char *list_query = "SELECT id, title, text, day FROM note;";
 	notes_t *result = (notes_t *)malloc(sizeof(notes_t));
 	result->size = 0;
     result->capacity = 0;
